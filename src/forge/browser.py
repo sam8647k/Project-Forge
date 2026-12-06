@@ -40,7 +40,10 @@ class PlaywrightBrowser:
     async def open_chat(self) -> str:
         if self._page is None:
             raise RuntimeError("Browser not started")
-        return self._conversation_id
+        # Never submit into whichever old conversation happened to be left in the profile.
+        if not self.settings.site_new_chat_selector:
+            raise RuntimeError("Configure FORGE_SITE_NEW_CHAT_SELECTOR to guarantee a fresh conversation")
+        return await self.new_chat()
 
     async def submit(self, prompt: str) -> StepResult:
         if self._page is None:
@@ -49,11 +52,21 @@ class PlaywrightBrowser:
         send_button = self._page.locator(self.settings.site_send_selector).first
         response = self._page.locator(self.settings.site_response_selector).last
         await input_box.wait_for(state="visible", timeout=self.settings.step_timeout_seconds * 1000)
+        previous_text = await response.inner_text() if await response.count() else ""
         await input_box.fill(prompt)
         await send_button.click()
         try:
             await response.wait_for(state="visible", timeout=self.settings.step_timeout_seconds * 1000)
-            # MVP heuristic only. Replace with streaming/stability detection per site adapter.
+            await self._page.wait_for_function(
+                """({selector, previous}) => {
+                    const nodes = document.querySelectorAll(selector);
+                    if (!nodes.length) return false;
+                    const text = nodes[nodes.length - 1].innerText || '';
+                    return text.trim().length > 0 && text !== previous;
+                }""",
+                arg={"selector": self.settings.site_response_selector, "previous": previous_text},
+                timeout=self.settings.step_timeout_seconds * 1000)
+            # Basic settling interval; production adapter should detect streaming completion explicitly.
             await self._page.wait_for_timeout(1000)
             text = (await response.inner_text()).strip()
         except Exception as exc:
@@ -68,7 +81,7 @@ class PlaywrightBrowser:
         if self._page is None or not self.settings.site_new_chat_selector:
             raise RuntimeError("New-chat control not configured")
         await self._page.locator(self.settings.site_new_chat_selector).click()
-        self._conversation_id = "new-browser-conversation"
+        self._conversation_id = f"browser-conversation-{id(self)}"
         return self._conversation_id
 
     async def close(self) -> None:

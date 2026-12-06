@@ -8,9 +8,19 @@ def test_quota_pauses() -> None:
     assert d.paused and "does not reset" in d.reason
 
 
-def test_continue_signal() -> None:
+def test_continue_signal_matches_standalone_phrase() -> None:
     d = ResponseInterpreter(Settings()).interpret(StepResult(text="Type continue to proceed."), 1)
     assert d.action == "continue" and d.next_prompt
+
+
+def test_word_inside_another_word_is_not_a_continue_signal() -> None:
+    d = ResponseInterpreter(Settings()).interpret(StepResult(text="Furthermore, the report is complete."), 1)
+    assert d.action == "review"
+
+
+def test_standalone_more_is_a_continue_signal() -> None:
+    d = ResponseInterpreter(Settings()).interpret(StepResult(text="Type MORE for the next section."), 1)
+    assert d.action == "continue"
 
 
 def test_missing_signal_requests_review() -> None:

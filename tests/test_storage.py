@@ -12,3 +12,8 @@ async def test_run_round_trip(tmp_path) -> None:
     loaded = await store.get_run(run.id)
     assert loaded is not None and loaded.prompt == run.prompt
     assert loaded.status == RunStatus.QUEUED
+
+
+def test_in_memory_database_is_rejected_explicitly() -> None:
+    with pytest.raises(ValueError, match="In-memory SQLite is unsupported"):
+        Store("sqlite+aiosqlite:///:memory:")

@@ -60,22 +60,26 @@ def show(run_id: str) -> None:
         item = await store.get_run(run_id)
         if item is None:
             raise typer.BadParameter("Unknown run ID")
-        console.print(item.summary or f"{item.status.value}: report not yet available")
+        # Website-supplied text is untrusted; do not interpret it as Rich markup.
+        console.print(item.summary or f"{item.status.value}: report not yet available",
+                      markup=False, highlight=False)
     asyncio.run(main())
 
 
 @app.command()
 def cancel(run_id: str) -> None:
-    """Cancel a queued run in storage (worker cancellation API is in TaskEngine)."""
+    """Cancel a queued run; active workers need a worker signal."""
     async def main() -> None:
         _, store = runtime()
         await store.initialize()
         item = await store.get_run(run_id)
         if item is None:
             raise typer.BadParameter("Unknown run ID")
+        if item.status != RunStatus.QUEUED:
+            raise typer.BadParameter(f"Cannot cancel run in {item.status.value!r} state; only queued runs can be cancelled by this command")
         item.status = RunStatus.CANCELLED
         await store.update_run(item)
-        console.print("Run marked cancelled in the store.")
+        console.print("Queued run cancelled.")
     asyncio.run(main())
 
 

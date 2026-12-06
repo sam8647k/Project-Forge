@@ -13,10 +13,11 @@ class Store:
         if not url.startswith(prefix):
             raise ValueError("Only local SQLite is supported by this MVP")
         self.path = url.removeprefix(prefix)
+        if self.path == ":memory:":
+            raise ValueError("In-memory SQLite is unsupported; use a persistent database path")
 
     async def initialize(self) -> None:
-        if self.path != ":memory:":
-            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         async with aiosqlite.connect(self.path) as db:
             await db.executescript("""
                 CREATE TABLE IF NOT EXISTS runs (

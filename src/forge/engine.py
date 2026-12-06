@@ -36,8 +36,22 @@ class TaskEngine:
                     if run.id in self._cancelled:
                         run.status = RunStatus.CANCELLED
                         break
-                    async with asyncio.timeout(self.settings.step_timeout_seconds):
-                        result = await browser.submit(prompt)
+                    result = None
+                    for attempt in range(self.settings.max_retries + 1):
+                        try:
+                            async with asyncio.timeout(self.settings.step_timeout_seconds):
+                                result = await browser.submit(prompt)
+                            break
+                        except Exception as exc:
+                            await self.store.event(run.id, "submit_retry", {
+                                "step": step, "attempt": attempt + 1,
+                                "max_attempts": self.settings.max_retries + 1,
+                                "error": f"{type(exc).__name__}: {exc}"})
+                            if attempt >= self.settings.max_retries:
+                                raise
+                            await asyncio.sleep(min(2 ** attempt, 8))
+                    if result is None:
+                        raise RuntimeError("Browser submit returned no result after retry loop")
                     run.step_count = step
                     exchanges.append((prompt, result.text))
                     await self.store.event(run.id, "response_received", {"step": step, "text": result.text,

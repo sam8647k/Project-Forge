@@ -1,6 +1,15 @@
 """Conservative response interpreter."""
+import re
 from forge.config import Settings
 from forge.models import Decision, StepResult
+
+
+def _contains_signal(text: str, signal: str) -> bool:
+    """Match configured signals as standalone phrases, not arbitrary substrings."""
+    escaped = re.escape(signal.strip())
+    if not escaped:
+        return False
+    return re.search(rf"(?<!\\w){escaped}(?!\\w)", text, flags=re.IGNORECASE) is not None
 
 
 class ResponseInterpreter:
@@ -18,9 +27,9 @@ class ResponseInterpreter:
             return Decision(action="pause", reason="Target site returned a challenge, access denial, or rate limit.", paused=True)
         if not text:
             return Decision(action="pause", reason="Empty response; manual inspection required.", paused=True)
-        if any(signal in lower for signal in self.settings.stop_signals):
+        if any(_contains_signal(lower, signal) for signal in self.settings.stop_signals):
             return Decision(action="complete", reason="Configured completion signal detected.", complete=True)
-        if any(signal in lower for signal in self.settings.continuations):
+        if any(_contains_signal(lower, signal) for signal in self.settings.continuations):
             return Decision(action="continue", reason="Explicit continuation request detected.",
                 next_prompt="Continue from the exact point where you stopped. Do not repeat previous content.")
         return Decision(action="review", reason="No explicit continuation or completion signal; verify objective coverage.",

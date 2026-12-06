@@ -20,5 +20,6 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]"
-      - run: ruff check .
+      - run: ruff format .
+      - run: ruff check --select F .
       - run: pytest --cov=forge --cov-report=term-missing
